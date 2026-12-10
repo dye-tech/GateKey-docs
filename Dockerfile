@@ -1,22 +1,22 @@
 # Build stage
-FROM node:20-alpine AS builder
+FROM cgr.dev/chainguard/node:latest-dev@sha256:50cc8cce65b1b573dfeb522f653fcc0838ccf91c9ff80ae8dac58e451cde48a9 AS builder
 
 WORKDIR /app
 
 # Copy package files
-COPY package.json package-lock.json* ./
+COPY --chown=65532:65532 package.json package-lock.json* ./
 
 # Install dependencies
 RUN npm ci
 
 # Copy source files
-COPY . .
+COPY --chown=65532:65532 . .
 
 # Build the static site
 RUN npm run build
 
-# Production stage
-FROM nginx:alpine
+# Production stage (rootless Chainguard nginx UID 65532 on port 8080)
+FROM cgr.dev/chainguard/nginx:latest@sha256:faf8c04a996ab78cbdb2a94afbf5ab8c7c3eeaba04a250bf6cd32ddcc4576af5
 
 # Copy custom nginx config
 COPY nginx.conf /etc/nginx/conf.d/default.conf
@@ -24,10 +24,6 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Copy built static files
 COPY --from=builder /app/build /usr/share/nginx/html
 
-# Add healthcheck
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:80/health || exit 1
+EXPOSE 8080
 
-EXPOSE 80
-
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["-g", "daemon off;"]
